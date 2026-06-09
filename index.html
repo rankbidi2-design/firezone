@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FIRE ZONE - Tournaments</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { background-color: #111; color: #fff; font-family: -apple-system, BlinkMacSystemFont, sans-serif; padding: 15px; margin: 0; }
+        .header { text-align: center; color: #ff4500; font-size: 26px; font-weight: 900; margin: 15px 0 25px 0; letter-spacing: 2px; text-transform: uppercase; }
+        .card { background: #1e1e1e; padding: 20px; border-radius: 12px; border: 1px solid #2d2d2d; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
+        .title { font-size: 22px; font-weight: bold; color: #fff; margin-bottom: 5px; }
+        .prize { color: #00ffcc; font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+        .time { color: #aaa; font-size: 13px; margin-bottom: 15px; }
+        .room-details { background: #0a0a0a; padding: 15px; border-radius: 8px; margin-top: 15px; border: 1px dashed #ff4500; }
+        .room-title { color: #ff4500; font-weight: bold; margin-bottom: 8px; font-size: 14px; text-transform: uppercase; }
+        .room-info { font-family: monospace; font-size: 16px; color: #fff; margin: 4px 0; }
+        .upload-section { margin-top: 20px; padding-top: 15px; border-top: 1px solid #333; }
+        .upload-label { font-size: 14px; font-weight: bold; color: #eee; display: block; margin-bottom: 8px; }
+        .input-field { width: 100%; padding: 12px; background: #2a2a2a; border: 1px solid #444; border-radius: 6px; color: #fff; box-sizing: border-box; margin-bottom: 12px; font-size: 14px; }
+        .input-field:focus { border-color: #ff4500; outline: none; }
+        .file-input { margin-bottom: 15px; color: #aaa; font-size: 13px; }
+        .btn { background: #ff4500; color: #fff; border: none; padding: 14px; border-radius: 6px; font-weight: bold; width: 100%; font-size: 15px; cursor: pointer; text-transform: uppercase; transition: background 0.2s; }
+        .btn:active { background: #cc3700; }
+        .loading { text-align: center; color: #888; margin-top: 50px; font-size: 16px; }
+    </style>
+</head>
+<body>
+
+    <div class="header">🔥 FIRE ZONE 🔥</div>
+    <div id="tournaments-list" class="loading">Loading live matches...</div>
+
+    <script>
+        // Connected to your exact Supabase account setup
+        const SUPABASE_URL = "https://nshnzgucgvsnetyiqdph.supabase.co";
+        const SUPABASE_ANON_KEY = "sb_publishable_lz4VB3g_4Je3LFcc_8fGz_v2G5Zq-O-Q32b1";
+
+        const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        async function loadTournaments() {
+            const { data, error } = await _supabase.from('tournaments').select('*').order('start_time', { ascending: true });
+            if (error) { 
+                document.getElementById('tournaments-list').innerText = "Database connection error."; 
+                console.error(error);
+                return; 
+            }
+            
+            let html = '';
+            if (data.length === 0) {
+                html = '<div class="loading">No active match lobbies found. Check back soon!</div>';
+            } else {
+                data.forEach(t => {
+                    html += `
+                        <div class="card">
+                            <div class="title">${t.title}</div>
+                            <div class="prize">🏆 Prize: ${t.prize_pool}</div>
+                            <div class="time">🕒 Match Time: ${new Date(t.start_time).toLocaleString()}</div>
+                    `;
+                    
+                    if (t.status === 'room_ready') {
+                        html += `
+                            <div class="room-details">
+                                <div class="room-title">✅ CUSTOM ROOM INFORMATION</div>
+                                <div class="room-info"><strong>ID:</strong> ${t.room_id}</div>
+                                <div class="room-info"><strong>Password:</strong> ${t.room_password}</div>
+                            </div>
+                        `;
+                    } else {
+                        html += `<div class="room-details" style="color:#aaa; border-color: #444;">⏳ Room details will reveal here 15 mins before the match starts.</div>`;
+                    }
+
+                    html += `
+                        <div class="upload-section">
+                            <span class="upload-label">Submit End-Game Screenshot:</span>
+                            <input type="text" id="uid-${t.id}" class="input-field" placeholder="Enter Free Fire UID Number">
+                            <input type="text" id="pname-${t.id}" class="input-field" placeholder="Enter In-Game Name">
+                            <input type="file" id="file-${t.id}" class="file-input" accept="image/*">
+                            <button class="btn" onclick="uploadScreenshot(${t.id})">Upload Result</button>
+                        </div>
+                        </div>
+                    `;
+                });
+            }
+            document.getElementById('tournaments-list').innerHTML = html;
+        }
+
+        async function uploadScreenshot(tournamentId) {
+            const fileInput = document.getElementById(`file-${tournamentId}`);
+            const playerUid = document.getElementById(`uid-${tournamentId}`).value.trim();
+            const playerName = document.getElementById(`pname-${tournamentId}`).value.trim();
+            
+            if (!fileInput.files[0] || !playerUid || !playerName) { 
+                alert("Please fill in your UID, In-Game Name, and select a mobile screenshot image."); 
+                return; 
+            }
+
+            const file = fileInput.files[0];
+            const fileExt = file.name.split('.').pop();
+            const filePath = `${tournamentId}/${playerUid}_${Date.now()}.${fileExt}`;
+
+            alert("Uploading image to security vault... Please hold.");
+
+            let { error: uploadError } = await _supabase.storage.from('screenshots').upload(filePath, file);
+            if (uploadError) { 
+                alert("Upload process failed: " + uploadError.message); 
+                return; 
+            }
+
+            const { data: urlData } = _supabase.storage.from('screenshots').getPublicUrl(filePath);
+            
+            const { error: dbError } = await _supabase.from('registrations').insert([
+                { 
+                    tournament_id: tournamentId, 
+                    player_uid: playerUid, 
+                    player_name: playerName, 
+                    screenshot_proof: urlData.publicUrl 
+                }
+            ]);
+
+            if (dbError) {
+                alert("Error archiving registration details: " + dbError.message);
+            } else {
+                alert("Match entry submitted successfully! Admins are checking your match rank data.");
+                fileInput.value = '';
+                document.getElementById(`uid-${tournamentId}`).value = '';
+                document.getElementById(`pname-${tournamentId}`).value = '';
+            }
+        }
+
+        loadTournaments();
+    </script>
+</body>
+</html>
